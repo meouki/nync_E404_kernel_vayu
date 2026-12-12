@@ -710,15 +710,7 @@ static ssize_t store_##file_name					\
 	int ret, temp;							\
 	struct cpufreq_policy new_policy;				\
 									\
-	if (&policy->object == &policy->min)				\
-		return count;						\
-									\
-	if (&policy->object == &policy->max) {				\
-		extern atomic_t switch_mode;				\
-		if (!atomic_read(&switch_mode))				\
-			return -EPERM;					\
-	}								\
-									\
+	/* Allow userspace to change scaling_min_freq/scaling_max_freq. */	\
 	memcpy(&new_policy, policy, sizeof(*policy));			\
 	new_policy.min = policy->user_policy.min;			\
 	new_policy.max = policy->user_policy.max;			\

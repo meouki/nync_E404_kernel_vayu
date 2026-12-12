@@ -1,6 +1,12 @@
 #ifndef __LINUX_COMPILER_TYPES_H
 #define __LINUX_COMPILER_TYPES_H
 
+/* GCC 17 does not expose __has_attribute() to assembler-with-cpp (used by
+ * .lds.S preprocessing), and the fallback in compiler-gcc.h is C-only. */
+#ifdef __ASSEMBLY__
+# define __has_attribute(x) 0
+#endif
+
 #ifndef __ASSEMBLY__
 
 #ifdef __CHECKER__

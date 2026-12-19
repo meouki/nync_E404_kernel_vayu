@@ -33,11 +33,14 @@ K_DTB="$KERNEL_DIR/out/arch/arm64/boot/dtb.img"
 AK3_DIR="$BASE_DIR/AnyKernel3"
 [[ ! -d "$AK3_DIR" ]] && echo "--- ! Failed to find AnyKernel3 at $AK3_DIR ! ---" && exit 1
 
-# Telegram API setup
+# Telegram API setup (optional: local builds only when telegram_api is absent)
 TELEGRAM_CONFIG="$BASE_DIR/telegram_api"
 if [[ ! -f "$TELEGRAM_CONFIG" ]]; then
-    echo "--- ! Failed to find Telegram API config at $TELEGRAM_CONFIG ! ---"
-    exit 1
+    echo "--- ! No Telegram API config at $TELEGRAM_CONFIG, building locally without Telegram notifications ! ---"
+    BOT_TOKEN=""
+    GROUP_ID=""
+    CHANNEL_ID=""
+    PRIVATE_ID=""
 else
     source "$TELEGRAM_CONFIG"
     if [[ -z "$BOT_TOKEN" || -z "$GROUP_ID" || -z "$CHANNEL_ID" || -z "$PRIVATE_ID" ]]; then
@@ -62,6 +65,7 @@ case "$MSGTARGET" in
 esac
 
 send_msg() {
+    [ -z "$BOT_TOKEN" ] && return 0
     curl -s -X POST "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" \
         -d chat_id="$ID" \
         -d text="$1" \
@@ -69,6 +73,7 @@ send_msg() {
 }
 
 send_file() {
+    [ -z "$BOT_TOKEN" ] && return 0
     curl -s -X POST "https://api.telegram.org/bot$BOT_TOKEN/sendDocument" \
         -F chat_id="$ID" \
         -F document=@"$1" >/dev/null

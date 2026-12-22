@@ -89,135 +89,6 @@ struct clk_osm {
 	cpumask_t related_cpus;
 };
 
-static const unsigned long osm_freq_min_normal[] = {
-	[0] = 300000000UL,
-	[1] = 883200000UL,
-	[2] = 825600000UL,
-	[3] = 844800000UL,
-};
-
-static const unsigned long osm_freq_max_normal[] = {
-	[0] = ULONG_MAX,
-	[1] = 1804800000UL,
-	[2] = 2419200000UL,
-	[3] = 2956800000UL,
-};
-
-static const unsigned long osm_freq_min_eff[] = {
-	[0] = 300000000UL,
-	[1] = 883200000UL,
-	[2] = 825600000UL,
-	[3] = 844800000UL,
-};
-
-static const unsigned long osm_freq_max_eff[] = {
-	[0] = ULONG_MAX,
-	[1] = 1710600000UL,
-	[2] = 2249200000UL,
-	[3] = 2555000000UL,
-};
-
-#ifdef CONFIG_E404_ATTRIBUTES
-static const unsigned int e404_little_freqs_eff[] = {
-883200, 979200, 1075200, 1171200, 1344000, 1420800, 1612800, 1708800,
-};
-static const unsigned int e404_big_freqs_eff[] = {
-825600, 940800, 1056000, 1171200, 1382400,
-1478400, 1574400, 1670400, 1766400, 1862400, 1958400, 
-2054400, 2150400, 2246400,
-};
-static const unsigned int e404_prime_freqs_eff[] = {
-844800, 960000, 1075200, 1190400, 1401600,
-1516800, 1632000, 1747200, 1862400, 1977600, 2073600,
-2265600, 2361600, 2457600, 2553600,
-};
-static const unsigned int e404_little_freqs_def[] = {
-883200, 979200, 1075200, 1171200, 1248000, 1344000, 1420800, 1516800,
-1612800, 1708800, 1804800,
-};
-static const unsigned int e404_big_freqs_def[] = {
-825600, 940800, 1056000, 1171200, 1382400,
-1478400, 1574400, 1670400, 1766400, 1862400, 1958400, 
-2054400, 2150400, 2246400, 2419200,
-};
-static const unsigned int e404_prime_freqs_def[] = {
-844800, 960000, 1075200, 1190400, 1305600, 1401600,
-1516800, 1632000, 1747200, 1862400, 1977600, 2073600,
-2169600, 2265600, 2361600, 2457600, 2553600, 2649600,
-2745600, 2841600, 2956800,
-};
-static const unsigned int *e404_get_freq_table(unsigned int cpu,
-						unsigned int *size)
-{
-	if (e404_data.effcpu) {
-		if (cpu <= 3) {
-			*size = ARRAY_SIZE(e404_little_freqs_eff);
-			return e404_little_freqs_eff;
-		} else if (cpu <= 6) {
-			*size = ARRAY_SIZE(e404_big_freqs_eff);
-			return e404_big_freqs_eff;
-		} else {
-			*size = ARRAY_SIZE(e404_prime_freqs_eff);
-			return e404_prime_freqs_eff;
-		}
-	} else {
-		if (cpu <= 3) {
-			*size = ARRAY_SIZE(e404_little_freqs_def);
-			return e404_little_freqs_def;
-		} else if (cpu <= 6) {
-			*size = ARRAY_SIZE(e404_big_freqs_def);
-			return e404_big_freqs_def;
-		} else {
-			*size = ARRAY_SIZE(e404_prime_freqs_def);
-			return e404_prime_freqs_def;
-		}
-	}
-}
-
-/*
- * Snap freq_khz to the nearest entry in the e404 table.
- * Returns the snapped frequency (always valid).
- */
-static unsigned int e404_snap_freq(unsigned int cpu, unsigned int freq_khz)
-{
-	const unsigned int *table;
-	unsigned int size, i, best, best_diff, diff;
-
-	table = e404_get_freq_table(cpu, &size);
-	best = table[0];
-	best_diff = abs((int)freq_khz - (int)table[0]);
-
-	for (i = 1; i < size; i++) {
-		diff = abs((int)freq_khz - (int)table[i]);
-		if (diff < best_diff) {
-			best_diff = diff;
-			best = table[i];
-		}
-	}
-
-	if (best != freq_khz)
-		pr_debug("e404: cpu%u freq %u kHz not in table, snapped to %u kHz\n",
-			 cpu, freq_khz, best);
-
-	return best;
-}
-
-static bool e404_freq_is_valid(unsigned int cpu, unsigned int freq_khz)
-{
-	const unsigned int *table;
-	unsigned int size, i;
-
-	table = e404_get_freq_table(cpu, &size);
-	for (i = 0; i < size; i++)
-		if (table[i] == freq_khz)
-			return true;
-	return false;
-}
-
-#endif
-/* pointers, selected at probe time */
-static const unsigned long *osm_freq_min;
-static const unsigned long *osm_freq_max;
 static inline struct clk_osm *to_clk_osm(struct clk_hw *_hw)
 {
 	return container_of(_hw, struct clk_osm, hw);
@@ -927,55 +798,36 @@ static int osm_cpufreq_cpu_init(struct cpufreq_policy *policy)
 		return -ENOMEM;
 
 	for (i = 0; i < parent->osm_table_size; i++) {
-    u32 data, src, div, lval, core_count;
+		u32 data, src, div, lval, core_count;
 
-    data = clk_osm_read_reg(c, FREQ_REG + i * OSM_REG_SIZE);
-    src = (data & GENMASK(31, 30)) >> 30;
-    div = (data & GENMASK(29, 28)) >> 28;
-    lval = data & GENMASK(7, 0);
-    core_count = CORE_COUNT_VAL(data);
+		data = clk_osm_read_reg(c, FREQ_REG + i * OSM_REG_SIZE);
+		src = (data & GENMASK(31, 30)) >> 30;
+		div = (data & GENMASK(29, 28)) >> 28;
+		lval = data & GENMASK(7, 0);
+		core_count = CORE_COUNT_VAL(data);
 
-    if (!src)
-        table[i].frequency = OSM_INIT_RATE / 1000;
-    else
-        table[i].frequency = (XO_RATE * lval) / 1000;
-    table[i].driver_data = table[i].frequency;
-		if (core_count == SINGLE_CORE_COUNT) {
+		/* Save the frequencies in terms of KHz */
+		if (!src)
+			table[i].frequency = OSM_INIT_RATE / 1000;
+		else
+			table[i].frequency = (XO_RATE * lval) / 1000;
+		table[i].driver_data = table[i].frequency;
+
+		if (core_count == SINGLE_CORE_COUNT)
 			table[i].frequency = CPUFREQ_ENTRY_INVALID;
-		} else {
-			unsigned int snapped;
-			unsigned int j;
 
-			if (!e404_freq_is_valid(policy->cpu, table[i].frequency))
-				table[i].frequency = e404_snap_freq(policy->cpu,
-								     table[i].frequency);
-			snapped = table[i].frequency;
-			/* invalidate if this snapped freq already appeared */
-			for (j = 0; j < i; j++) {
-				if (table[j].frequency == snapped) {
-					table[i].frequency = CPUFREQ_ENTRY_INVALID;
-					break;
-				}
+		/* Two of the same frequencies means end of table */
+		if (i > 0 && table[i - 1].driver_data == table[i].driver_data) {
+			struct cpufreq_frequency_table *prev = &table[i - 1];
+
+			if (prev->frequency == CPUFREQ_ENTRY_INVALID) {
+				prev->flags = CPUFREQ_BOOST_FREQ;
+				prev->frequency = prev->driver_data;
 			}
+
+			break;
 		}
-
-    /* Two of the same frequencies means end of table */
-    if (i > 0 && table[i-1].driver_data == table[i].driver_data) {
-        struct cpufreq_frequency_table *prev = &table[i-1];
-        if (prev->frequency == CPUFREQ_ENTRY_INVALID) {
-            prev->flags = CPUFREQ_BOOST_FREQ;
-            prev->frequency = prev->driver_data;
-        }
-        break;
-    }
-
-    /* per-cluster frequency cap — osm_freq_max[] is in Hz, table in kHz */
-    if (table[i].driver_data >
-        osm_freq_max[parent->cluster_num] / 1000) {
-        table[i].frequency = CPUFREQ_TABLE_END;
-        break;
-    }
-}
+	}
 	table[i].frequency = CPUFREQ_TABLE_END;
 
 	ret = cpufreq_table_validate_and_show(policy, table);
@@ -1286,21 +1138,12 @@ static int clk_osm_read_lut(struct platform_device *pdev, struct clk_osm *c)
 						       GFP_KERNEL);
 	if (!osm_clks_init[c->cluster_num].rate_max)
 		return -ENOMEM;
-	{
-	int k = 0;
-	for (i = 0, k = 0; i < j; i++) {
-		unsigned long freq = c->osm_table[i].frequency;
 
-		if (freq < osm_freq_min[c->cluster_num])
-			continue;
-		if (freq > osm_freq_max[c->cluster_num])
-			break;
-		c->osm_table[k] = c->osm_table[i];
-		osm_clks_init[c->cluster_num].rate_max[k] = freq;
-		k++;
-	}
-	c->num_entries = osm_clks_init[c->cluster_num].num_rate_max = k;
-	}
+	for (i = 0; i < j; i++)
+		osm_clks_init[c->cluster_num].rate_max[i] =
+					c->osm_table[i].frequency;
+
+	c->num_entries = osm_clks_init[c->cluster_num].num_rate_max = j;
 	return 0;
 }
 
@@ -1385,17 +1228,6 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 	struct cpu_cycle_counter_cb cycle_counter_cb = {
 		.get_cpu_cycle_counter = clk_osm_get_cpu_cycle_counter,
 	};
-
-	/* select frequency table based on effcpu cmdline param */
-	if (e404_data.effcpu) {
-		osm_freq_min = osm_freq_min_eff;
-		osm_freq_max = osm_freq_max_eff;
-		pr_info("e404: effcpu enabled, using reduced frequency table\n");
-	} else {
-		osm_freq_min = osm_freq_min_normal;
-		osm_freq_max = osm_freq_max_normal;
-		pr_info("e404: effcpu disabled, using full frequency table\n");
-	}
 
 	clk_data = devm_kzalloc(&pdev->dev, sizeof(struct clk_onecell_data),
 								GFP_KERNEL);

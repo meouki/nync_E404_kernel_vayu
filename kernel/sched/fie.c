@@ -497,15 +497,21 @@ EXPORT_SYMBOL_GPL(fie_cpufreq_pressure);
 void fie_rate_set(int cpu, unsigned int freq)
 {
 	struct throt_data *t = per_cpu(domain_throt_data, cpu);
+	unsigned long flags;
 
 	if (!t)
 		return;
 
-	raw_spin_lock(&t->rate_lock);
+	/*
+	 * This is reached with IRQs enabled from ->target_index() (governors
+	 * other than schedutil with fast switch), while rate_lock is also taken
+	 * from the scheduler tick. IRQs must be disabled to avoid deadlocking.
+	 */
+	raw_spin_lock_irqsave(&t->rate_lock, flags);
 	if (!t->rate.set_time)
 		t->rate.set_time = arch_counter_get_cntpct();
 	t->rate.freq = freq;
-	raw_spin_unlock(&t->rate_lock);
+	raw_spin_unlock_irqrestore(&t->rate_lock, flags);
 }
 EXPORT_SYMBOL_GPL(fie_rate_set);
 
